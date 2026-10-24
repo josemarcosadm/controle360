@@ -673,8 +673,8 @@ function render(){
   set("r-arec",BRL(arec));set("r-apag",BRL(apag));
   const ll=document.getElementById("l-list");
   document.getElementById("l-ttl").textContent="Lançamentos de "+MES[mesAtual.getMonth()]+" ("+compRows.length+")";
-  const arr=compRows.slice().sort((a,b)=>String(a.data_evento||"").localeCompare(String(b.data_evento||"")));
-  ll.innerHTML=arr.length?arr.map(l=>lancHTML(l)).join(""):`<div class="vazio">Nenhum lançamento neste mês.<br>Toque no + para começar.</div>`;
+  const arr=compRows.slice().sort((a,b)=>String(b.data_evento||"").localeCompare(String(a.data_evento||"")));
+  ll.innerHTML=arr.length?arr.map(l=>lancHTML(l,"dia")).join(""):`<div class="vazio">Nenhum lançamento neste mês.<br>Toque no + para começar.</div>`;
   renderVenc();
   var _hv=document.getElementById("hdr-venc"); if(_hv){ _hv.innerHTML="🔔 A vencer em "+MES[mesAtual.getMonth()]+": <b style=\"color:#ffd7d2\">"+BRL(apag)+"</b> a pagar · <b style=\"color:#bdf0cf\">"+BRL(arec)+"</b> a receber"; }
   document.getElementById("contas-list").innerHTML=CONTAS.map(c=>`<div class="conta"><span class="nm">${c}</span><input type="number" step="0.01" value="${db.contas[c]??''}" placeholder="0,00" oninput="setConta('${c}',this.value)"></div>`).join("");
@@ -694,7 +694,7 @@ function lancHTML(l,showMes){
   let a=alerta(l); if(l.regime==="competencia") a="cinza"; const ic=l.tipo==="Entrada"?"⬆️":"⬇️";
   const _est=(l.regime==="competencia")?"competência (parcelado)":(l.situacao==="Previsto"?("vence "+fmt(l.venc)):("pago "+fmt(l.data_pag||l.data_evento)));
   const sub=[l.categoria,l.forma,_est].filter(Boolean).join(" · ");
-  const mt=showMes?`<span class="tagp">${String(l.data_evento||'').slice(5,7)}/${String(l.data_evento||'').slice(2,4)}</span>`:"";
+  const mt=showMes===true?`<span class="tagp">${String(l.data_evento||'').slice(5,7)}/${String(l.data_evento||'').slice(2,4)}</span>`:(showMes==="dia"?`<span class="tagp">${String(l.data_evento||'').slice(8,10)}/${String(l.data_evento||'').slice(5,7)}</span>`:"");
   const vs=l.tipo==="Entrada"?"pos":"neg",sg=l.tipo==="Entrada"?"+":"−";
   return `<div class="lanc ${a}" onclick="abreForm('${l.id}')"><div class="ico">${ic}</div><div class="meta"><div class="d">${esc(l.descricao||"(sem descrição)")}${mt}</div><div class="s">${sub}</div></div><div class="vlr ${vs}">${sg}${BRL(+l.valor).replace('R$ ','')}</div></div>`;
 }
