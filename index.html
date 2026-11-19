@@ -260,6 +260,7 @@ setTimeout(function(){
   <div class="row2"><div><label>Vencimento (auto, editável)</label><input id="f-venc" type="date"></div><div><label>Data de pagamento</label><input id="f-pag" type="date"></div></div>
   <div class="row2" id="row-pago"><div><label>Valor pago/recebido (R$)</label><input id="f-pago-val" type="number" inputmode="decimal" step="0.01" placeholder="igual ao valor"></div><div style="display:flex;align-items:flex-end"><div class="hint" style="margin:0 0 10px">Se for MENOR que o valor, o app pergunta o que fazer com a diferença (saldo futuro ou desconto).</div></div></div>
   <div class="row2" id="row-parc"><div><label>Parcelas (nº)</label><input id="f-parc" type="number" inputmode="numeric" min="1" step="1" value="1" oninput="parcChg()"></div><div style="display:flex;align-items:flex-end"><div class="hint" style="margin:0 0 10px">Se for maior que 1, o Valor acima é o TOTAL e será dividido em parcelas mensais automaticamente.</div></div></div>
+  <div class="row2" id="row-transf"><div style="grid-column:1/-1"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600"><input type="checkbox" id="f-transf" style="width:auto;margin:0;transform:scale(1.3)"> 🏦 Pagamento de fatura / transferência — só registro (não entra no caixa nem nos relatórios)</label></div></div>
   <div class="acts"><button class="btn del" id="f-del" onclick="excluir()" style="display:none">🗑</button><button class="btn gho" onclick="fechaForm()">Cancelar</button><button class="btn prim" onclick="salvar()">Salvar</button></div>
 </div></div>
 
@@ -614,9 +615,10 @@ async function salvar(){
   const row={descricao:document.getElementById("f-desc").value.trim(),valor:valor,tipo:fTipo,situacao:fSit,
     categoria:document.getElementById("f-cat").value,forma:document.getElementById("f-forma").value,
     data_evento:document.getElementById("f-data").value||null,venc:document.getElementById("f-venc").value||null,
-    data_pag:fSit==="Realizado"?(document.getElementById("f-pag").value||null):null,comp:(document.getElementById("f-data").value||"").slice(0,7)||null,regime:"ambos"};
-  const nParc=editId?1:Math.max(1,parseInt(document.getElementById("f-parc").value||"1",10));
-  if(nParc<=1 && fSit==="Realizado"){
+    data_pag:fSit==="Realizado"?(document.getElementById("f-pag").value||null):null,comp:(document.getElementById("f-data").value||"").slice(0,7)||null,regime:(document.getElementById("f-transf")&&document.getElementById("f-transf").checked)?"transferencia":"ambos"};
+  const _transf=row.regime==="transferencia";
+  const nParc=(editId||_transf)?1:Math.max(1,parseInt(document.getElementById("f-parc").value||"1",10));
+  if(!_transf && nParc<=1 && fSit==="Realizado"){
     const _pr=document.getElementById("f-pago-val").value;
     const pago=(_pr==="")?valor:parseFloat(_pr);
     if(!isNaN(pago)&&pago<valor-0.005){
@@ -661,9 +663,9 @@ function render(){
   document.getElementById("mesLabel").textContent=MES[mesAtual.getMonth()]+" / "+mesAtual.getFullYear();
   const mk=mesKey(mesAtual);
   const compRows=db.lanc.filter(l=>ym(l.data_evento)===mk);
-  let rec=0,des=0;db.lanc.forEach(l=>{if((l.regime||"ambos")==="caixa")return;if(l.categoria==="Saldo Remanescente")return;if((l.comp||ym(l.data_evento))!==mk)return;if(l.tipo==="Entrada")rec+=+l.valor;else des+=+l.valor;});
-  let ent=0,sai=0;db.lanc.forEach(l=>{if(l.situacao==="Realizado"&&(l.regime||"ambos")!=="competencia"&&l.categoria!=="Saldo Remanescente"&&(l.data_pag?l.data_pag.slice(0,7):(l.comp||ym(l.data_evento)))===mk){if(l.tipo==="Entrada")ent+=+l.valor;else sai+=+l.valor;}});
-  let apag=0,arec=0;db.lanc.forEach(l=>{if(l.situacao==="Previsto"&&(l.regime||"ambos")!=="competencia"&&ym(l.venc||l.data_evento)===mk){if(l.tipo==="Entrada")arec+=+l.valor;else apag+=+l.valor;}});
+  let rec=0,des=0;db.lanc.forEach(l=>{if((l.regime||"ambos")==="caixa"||(l.regime||"ambos")==="transferencia")return;if(l.categoria==="Saldo Remanescente")return;if((l.comp||ym(l.data_evento))!==mk)return;if(l.tipo==="Entrada")rec+=+l.valor;else des+=+l.valor;});
+  let ent=0,sai=0;db.lanc.forEach(l=>{if(l.situacao==="Realizado"&&(l.regime||"ambos")!=="competencia"&&(l.regime||"ambos")!=="transferencia"&&l.categoria!=="Saldo Remanescente"&&(l.data_pag?l.data_pag.slice(0,7):(l.comp||ym(l.data_evento)))===mk){if(l.tipo==="Entrada")ent+=+l.valor;else sai+=+l.valor;}});
+  let apag=0,arec=0;db.lanc.forEach(l=>{if(l.situacao==="Previsto"&&(l.regime||"ambos")!=="competencia"&&(l.regime||"ambos")!=="transferencia"&&ym(l.venc||l.data_evento)===mk){if(l.tipo==="Entrada")arec+=+l.valor;else apag+=+l.valor;}});
   const res=rec-des;
   set("r-rec",BRL(rec));set("r-des",BRL(des));
   const re=document.getElementById("r-res");re.textContent=BRL(res);re.className="val "+(res>=0?"pos":"neg");
@@ -685,15 +687,15 @@ function render(){
 function set(id,v){document.getElementById(id).textContent=v;}
 function recalcConc(){
   let soma=0;CONTAS.forEach(c=>soma+=+(db.contas[c]||0));
-  let caixa=0;db.lanc.forEach(l=>{if(l.situacao==="Realizado"&&(l.regime||"ambos")!=="competencia")caixa+=(l.tipo==="Entrada"?1:-1)*(+l.valor);});
+  let caixa=0;db.lanc.forEach(l=>{if(l.situacao==="Realizado"&&(l.regime||"ambos")!=="competencia"&&(l.regime||"ambos")!=="transferencia")caixa+=(l.tipo==="Entrada"?1:-1)*(+l.valor);});
   const dif=Math.round((soma-caixa)*100)/100;
   set("c-soma",BRL(soma));set("c-caixa",BRL(caixa));set("c-dif",BRL(dif));
   const st=document.getElementById("c-status");st.textContent=Math.abs(dif)<0.01?"✅ CONCILIADO":"⚠️ DIFERENÇA — revise";st.className="status "+(Math.abs(dif)<0.01?"ok":"dif");
 }
 function lancHTML(l,showMes){
-  let a=alerta(l); if(l.regime==="competencia") a="cinza"; const ic=l.tipo==="Entrada"?"⬆️":"⬇️";
+  let a=alerta(l); if(l.regime==="competencia"||l.regime==="transferencia") a="cinza"; const ic=l.tipo==="Entrada"?"⬆️":"⬇️";
   const _ev="evento "+fmt(l.data_evento);
-  const _est=(l.regime==="competencia")?"competência (parcelado)":(l.situacao==="Previsto"?("vence "+fmt(l.venc)):("pago "+fmt(l.data_pag||l.data_evento)));
+  const _est=(l.regime==="transferencia")?"só registro (não entra no caixa)":(l.regime==="competencia")?"competência (parcelado)":(l.situacao==="Previsto"?("vence "+fmt(l.venc)):("pago "+fmt(l.data_pag||l.data_evento)));
   const sub=[l.categoria,l.forma,_ev,_est].filter(Boolean).join(" · ");
   const mt=showMes?`<span class="tagp">${String(l.data_evento||'').slice(5,7)}/${String(l.data_evento||'').slice(2,4)}</span>`:"";
   const vs=l.tipo==="Entrada"?"pos":"neg",sg=l.tipo==="Entrada"?"+":"−";
@@ -704,7 +706,7 @@ function setVencFiltro(f){vencFiltro=f;document.querySelectorAll("#venc-seg butt
 function renderVenc(){
   if(typeof db==="undefined"||!db||!db.lanc)return;
   var mk=mesKey(mesAtual);
-  var prev=db.lanc.filter(function(l){return l.situacao==="Previsto"&&(l.regime||"ambos")!=="competencia";});
+  var prev=db.lanc.filter(function(l){return l.situacao==="Previsto"&&(l.regime||"ambos")!=="competencia"&&(l.regime||"ambos")!=="transferencia";});
   var sel=(vencFiltro==="mes")?prev.filter(function(l){return ym(l.venc||l.data_evento)===mk;}):prev;
   sel=sel.slice().sort(function(a,b){return String(a.venc||"").localeCompare(String(b.venc||""));});
   var trec=0,tpag=0;sel.forEach(function(l){if(l.tipo==="Entrada")trec+=(+l.valor||0);else tpag+=(+l.valor||0);});
@@ -760,6 +762,7 @@ function abreForm(id){
   if(editId){const _l=db.lanc.find(x=>x.id===editId);if(_l){document.getElementById("f-cat").value=_l.categoria;document.getElementById("f-forma").value=_l.forma;}}
   var _fpg=document.getElementById("f-pago-val"); if(_fpg)_fpg.value="";
   var _fp=document.getElementById("f-parc"); if(_fp)_fp.value=1;
+  var _tr=document.getElementById("f-transf"); if(_tr)_tr.checked=!!(editId&&(db.lanc.find(x=>x.id===editId)||{}).regime==="transferencia");
   var _rp=document.getElementById("row-parc"); if(_rp)_rp.style.display=editId?"none":"";
   var _dl=document.getElementById("desc-list"); if(_dl)_dl.innerHTML=[...new Set((db.lanc||[]).map(function(l){return (l.descricao||"").replace(/\s*\(parc[^)]*\)\s*$/i,"").replace(/\s*\(compra[^)]*\)\s*$/i,"").replace(/\s*\(desconto[^)]*\)\s*$/i,"").trim();}).filter(Boolean))].map(function(d){return "<option value=\""+d.replace(/"/g,"&quot;")+"\"></option>";}).join("");
   document.getElementById("modal").classList.add("on");}
@@ -816,7 +819,7 @@ function renderHomeChart(){
   var L=db.lanc;
   var abert=L.filter(function(l){return l.situacao==="Realizado"&&l.categoria==="Saldo Remanescente"&&l.tipo==="Entrada";}).reduce(function(s,l){return s+(+l.valor||0);},0);
   var ent={},sai={};
-  L.forEach(function(l){ if(l.situacao!=="Realizado"||(l.regime||"ambos")==="competencia"||l.categoria==="Saldo Remanescente")return;
+  L.forEach(function(l){ if(l.situacao!=="Realizado"||(l.regime||"ambos")==="competencia"||(l.regime||"ambos")==="transferencia"||l.categoria==="Saldo Remanescente")return;
     var m=l.data_pag?l.data_pag.slice(0,7):(l.comp||(l.data_evento||"").slice(0,7)); if(!m)return;
     if(l.tipo==="Entrada")ent[m]=(ent[m]||0)+(+l.valor||0); else sai[m]=(sai[m]||0)+(+l.valor||0); });
   var ms=[...new Set(Object.keys(ent).concat(Object.keys(sai)))].sort();
@@ -893,8 +896,8 @@ function renderRel(){
   const compM=l=>l.comp||((l.data_evento||"").slice(0,7));
   const pagM=l=> l.data_pag ? l.data_pag.slice(0,7) : (l.comp||((l.data_evento||"").slice(0,7)));
   const vencM=l=>((l.venc||l.data_evento||"")).slice(0,7);
-  const isCx=l=>(l.regime||"ambos")!=="competencia";
-  const isComp=l=>(l.regime||"ambos")!=="caixa";
+  const isCx=l=>(l.regime||"ambos")!=="competencia"&&(l.regime||"ambos")!=="transferencia";
+  const isComp=l=>(l.regime||"ambos")!=="caixa"&&(l.regime||"ambos")!=="transferencia";
   const abert=l=>l.categoria==="Saldo Remanescente";
   const val=l=>+l.valor||0;
   const setTab=(id,html)=>{const e=document.getElementById(id);if(e)e.innerHTML=html;};
