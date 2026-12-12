@@ -1,20 +1,35 @@
-name: keep-supabase-awake
+name: Keep Supabase Alive v2
+
+# Acorda o servidor (Supabase) a cada 2 dias E registra uma pequena
+# atividade no repositório, para o GitHub nunca desligar esta tarefa.
 
 on:
   schedule:
-    - cron: "30 11 */2 * *"
+    - cron: '7 12 */2 * *'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
-  ping:
+  keepalive:
     runs-on: ubuntu-latest
     steps:
-      - name: Ping no banco de dados
+      - name: Baixar o repositório
+        uses: actions/checkout@v4
+
+      - name: Acordar o Supabase
         run: |
-          code=$(curl -s -o /dev/null -w "%{http_code}" \
-            -H "apikey: sb_publishable_fYbg7I5KSkyRSOB-33tW-Q_OiyHW0fd" \
-            -H "Authorization: Bearer sb_publishable_fYbg7I5KSkyRSOB-33tW-Q_OiyHW0fd" \
-            "https://jgcrflgumicitnsxxhpy.supabase.co/rest/v1/lancamentos?select=id&limit=1")
-          echo "Resposta do servidor: HTTP $code"
-          if [ "$code" = "000" ]; then echo "Servidor sem resposta."; exit 1; fi
-          echo "OK — servidor ativo."
+          curl -s -o /dev/null -w "Supabase respondeu: HTTP %{http_code}\n" \
+            "https://jgcrflgumicitnsxxhpy.supabase.co/rest/v1/lancamentos?select=id&limit=1" \
+            -H "apikey: sb_publishable_fYbg7I5KSkyRSOB-33tW-Q_OiyHW0fd"
+
+      - name: Marcar atividade (impede o GitHub de desligar a tarefa)
+        continue-on-error: true
+        run: |
+          date -u +"%Y-%m-%dT%H:%M:%SZ" > .keepalive
+          git config user.name "keepalive-bot"
+          git config user.email "actions@github.com"
+          git add .keepalive
+          git commit -m "keepalive $(date -u +%Y-%m-%d) [skip ci]" || echo "sem mudanca para commitar"
+          git push
